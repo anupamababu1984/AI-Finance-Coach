@@ -3,6 +3,7 @@ import { supabase } from './supabase.js'
 export const POLL_INTERVAL_MS = 5_000
 export const POLL_TIMEOUT_MS = 10 * 60_000
 const WEBHOOK_TIMEOUT_MS = 30_000
+export const POLL_REQUEST_TIMEOUT_MS = 15_000
 const MAX_CONSECUTIVE_POLL_ERRORS = 3
 
 const TEST_MODE_HINT =
@@ -76,6 +77,23 @@ async function findFinishedPlan(userId, startedAt, signal) {
   return data
 }
 
+/** Runs one poll, giving up on it if the database never answers, so a stalled request can't outlast the deadline. */
+async function pollOnce(findPlan, userId, startedAt, signal) {
+  const timeout = new AbortController()
+  const timer = setTimeout(() => timeout.abort(), POLL_REQUEST_TIMEOUT_MS)
+  try {
+    return await findPlan(userId, startedAt, AbortSignal.any([signal, timeout.signal]))
+  } catch (cause) {
+    if (!timeout.signal.aborted || signal.aborted) throw cause
+    throw new Error(
+      'The database stopped replying while we waited for your plan. Check your internet connection, then look in History before trying again.',
+      { cause },
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
@@ -101,7 +119,7 @@ export async function waitForPlan({ userId, startedAt, signal, findPlan = findFi
 
   while (true) {
     try {
-      const plan = await findPlan(userId, startedAt, signal)
+      const plan = await pollOnce(findPlan, userId, startedAt, signal)
       signal.throwIfAborted()
       if (plan) return plan
       consecutiveErrors = 0

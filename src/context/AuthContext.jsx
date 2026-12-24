@@ -1,17 +1,18 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase.js'
+import { emailLinkError, supabase } from '../lib/supabase.js'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(emailLinkError)
 
   useEffect(() => {
     // Subscribing also delivers the stored session as an INITIAL_SESSION event.
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession)
+      if (nextSession) setError(null)
       setLoading(false)
     })
     supabase.auth.getSession().then(({ error: sessionError }) => {

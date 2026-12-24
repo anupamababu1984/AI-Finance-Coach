@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./supabase.js', () => ({ supabase: null }))
-const { POLL_INTERVAL_MS, POLL_TIMEOUT_MS, requestPlan, waitForPlan } = await import('./api.js')
+const { POLL_INTERVAL_MS, POLL_REQUEST_TIMEOUT_MS, POLL_TIMEOUT_MS, requestPlan, waitForPlan } = await import('./api.js')
 
 const URL = 'https://n8n.test/webhook/plan'
 const reply = (status, body) =>
@@ -76,6 +76,14 @@ describe('waitForPlan', () => {
     const down = start(vi.fn().mockRejectedValue(new Error('down')))
     const assertion = expect(down).rejects.toThrow('down')
     await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2)
+    await assertion
+  })
+
+  it('reports a database that never answers instead of waiting forever', async () => {
+    const stalled = (_userId, _startedAt, signal) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+    const assertion = expect(start(vi.fn(stalled))).rejects.toThrow('stopped replying')
+    await vi.advanceTimersByTimeAsync((POLL_REQUEST_TIMEOUT_MS + POLL_INTERVAL_MS) * 3)
     await assertion
   })
 
