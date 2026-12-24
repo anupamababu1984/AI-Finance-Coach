@@ -84,7 +84,7 @@ export default function LoginPage() {
               />
             </Field>
             {message && <Notice tone="success">{message}</Notice>}
-            {(error || sessionError) && <ErrorNotice error={error || sessionError} />}
+            {!message && (error || sessionError) && <ErrorNotice error={error || sessionError} />}
             <button type="submit" disabled={submitting} className="btn btn-primary w-full">
               {submitting && <Spinner className="size-4" />}
               {isSignUp ? 'Sign up' : 'Sign in'}
